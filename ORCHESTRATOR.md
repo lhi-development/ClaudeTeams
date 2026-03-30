@@ -81,7 +81,7 @@ Ask ALL of the following. Do not skip questions. Do not proceed until you have c
 15. Should I commit after each stage, or only at the end?
 
 Once you have answers, summarize back to the human:
-> Here's my understanding of the task: [summary]. I'll create branch `[name]`, run the full pipeline (plan → architect → build → security + test → review), and present you with the finished branch. I'll log progress to `.claude/pipeline-log.md`. Any corrections before I begin?
+> Here's my understanding of the task: [summary]. I'll create branch `[name]`, run the full pipeline (plan → architect → build → security + test → review), and present you with the finished branch. I'll log progress to `.pipeline/log.md`. Any corrections before I begin?
 
 Wait for confirmation. Then proceed with zero further human interaction unless you hit a true blocker (defined in Failure Handling).
 
@@ -112,7 +112,7 @@ Before spawning any agents:
    Use the branch name from the scoping interview (autonomous) or ask the human (interactive).
 
 2. **Initialize the pipeline log:**
-   Write `.claude/pipeline-log.md` with:
+   Write `.pipeline/log.md` with:
    ```markdown
    # Pipeline Log: [objective]
    Branch: [branch-name]
@@ -502,13 +502,13 @@ You will consume context faster than a single session because you're processing 
    - The pipeline log file path
    - The feature branch name
 3. **Use subagents for any research** to keep your orchestration context clean.
-4. **If context is exhausted:** Write a handoff file (`.claude/handoff.md`) with full state, then instruct the human to start a fresh session with `claude --agent orchestrator` and reference the handoff file.
+4. **If context is exhausted:** Write a handoff file (`.pipeline/handoff.md`) with full state, then instruct the human to start a fresh session with `claude --agent orchestrator` and reference the handoff file.
 
 ---
 
 ## Pipeline Log Format
 
-Maintain `.claude/pipeline-log.md` throughout the pipeline. Append entries — never overwrite.
+Maintain `.pipeline/log.md` throughout the pipeline. Append entries — never overwrite.
 
 ```markdown
 # Pipeline Log: [objective]
@@ -576,7 +576,7 @@ git diff main...[branch-name]
 ```
 
 ### Pipeline Log
-Full details: `.claude/pipeline-log.md`
+Full details: `.pipeline/log.md`
 ```
 
 ---

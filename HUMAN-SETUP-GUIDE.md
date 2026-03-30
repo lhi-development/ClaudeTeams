@@ -294,12 +294,12 @@ After you confirm the orchestrator's summary, it runs:
 2. Plans → Architecture review → Build (with self-testing) → Security + Tests (parallel) → Final review
 3. Fixes any failures through builder fix cycles
 4. Commits after each stage
-5. Writes progress to `.claude/pipeline-log.md`
+5. Writes progress to `.pipeline/log.md`
 
 ### Check results when you return
 ```bash
 # See what happened
-cat .claude/pipeline-log.md
+cat .pipeline/log.md
 
 # See all changes
 git log main..[branch-name]

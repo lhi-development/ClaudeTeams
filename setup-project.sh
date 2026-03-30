@@ -6,6 +6,7 @@ set -e
 
 TARGET="$1"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+WARNINGS=0
 
 if [ -z "$TARGET" ]; then
   echo "Usage: $0 /path/to/project"
@@ -18,26 +19,65 @@ if [ ! -d "$TARGET" ]; then
 fi
 
 echo "Deploying ClaudeTeams framework to: $TARGET"
+echo ""
 
-# Create directory structure
-mkdir -p "$TARGET/.claude/agents" "$TARGET/.claude/skills"
+# --- Pre-flight checks ---
 
-# Copy agent definitions (these are generic — customize after copying)
-for agent in orchestrator planner architect builder security tester reviewer; do
+echo "Pre-flight checks:"
+
+# Check global settings for Agent Teams env var
+GLOBAL_SETTINGS="$HOME/.claude/settings.json"
+if [ -f "$GLOBAL_SETTINGS" ]; then
+  if grep -q "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" "$GLOBAL_SETTINGS"; then
+    echo "  OK: Agent Teams enabled in $GLOBAL_SETTINGS"
+  else
+    echo "  WARNING: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS not found in $GLOBAL_SETTINGS"
+    echo "           Add to env block: \"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS\": \"1\""
+    WARNINGS=$((WARNINGS + 1))
+  fi
+else
+  echo "  WARNING: $GLOBAL_SETTINGS does not exist"
+  echo "           Create it with: {\"env\":{\"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS\":\"1\"},\"skipDangerousModePermissionPrompt\":true}"
+  WARNINGS=$((WARNINGS + 1))
+fi
+
+# Check for skipDangerousModePermissionPrompt
+if [ -f "$GLOBAL_SETTINGS" ]; then
+  if grep -q "skipDangerousModePermissionPrompt" "$GLOBAL_SETTINGS"; then
+    echo "  OK: skipDangerousModePermissionPrompt set in $GLOBAL_SETTINGS"
+  else
+    echo "  WARNING: skipDangerousModePermissionPrompt not found in $GLOBAL_SETTINGS"
+    echo "           Without this, sessions may stall on a safety dialog"
+    WARNINGS=$((WARNINGS + 1))
+  fi
+fi
+
+echo ""
+
+# --- Create directory structure ---
+
+echo "Deploying files:"
+
+mkdir -p "$TARGET/.claude/agents" "$TARGET/.pipeline"
+
+# Copy agent definitions from this repo (the canonical source)
+for agent in orchestrator planner architect builder security tester critic reviewer; do
   if [ -f "$TARGET/.claude/agents/${agent}.md" ]; then
     echo "  SKIP: .claude/agents/${agent}.md (already exists)"
   else
-    # Use NMS agents as the template since they're the most complete
-    if [ -f "/home/bhardy/nextlink/vibecode/NMS/.claude/agents/${agent}.md" ]; then
-      cp "/home/bhardy/nextlink/vibecode/NMS/.claude/agents/${agent}.md" "$TARGET/.claude/agents/"
+    if [ -f "$SCRIPT_DIR/.claude/agents/${agent}.md" ]; then
+      cp "$SCRIPT_DIR/.claude/agents/${agent}.md" "$TARGET/.claude/agents/"
       echo "  CREATED: .claude/agents/${agent}.md"
+    else
+      echo "  WARNING: .claude/agents/${agent}.md not found in ClaudeTeams repo"
+      WARNINGS=$((WARNINGS + 1))
     fi
   fi
 done
 
 # Copy settings.json if it doesn't exist
 if [ ! -f "$TARGET/.claude/settings.json" ]; then
-  cp "/home/bhardy/nextlink/vibecode/NMS/.claude/settings.json" "$TARGET/.claude/settings.json"
+  cp "$SCRIPT_DIR/.claude/settings.json" "$TARGET/.claude/settings.json"
   echo "  CREATED: .claude/settings.json"
 else
   echo "  SKIP: .claude/settings.json (already exists)"
@@ -60,7 +100,7 @@ if [ ! -f "$TARGET/CLAUDE.md" ]; then
 - Show validation results before claiming success
 
 ## Agent Workflow
-- Non-trivial tasks: Planner > Architect > Builder > Security + Tester > Reviewer
+- Non-trivial tasks: Planner > Architect > Builder > Security + Tester + Critic > Reviewer
 - Small well-defined fixes: Builder > Tester is sufficient
 - Never skip Security for changes touching auth, network, or data
 - Use subagents for research to keep main context clean
@@ -93,8 +133,7 @@ if [ ! -f "$TARGET/.gitignore" ]; then
 # Claude local (personal, not shared)
 CLAUDE.local.md
 .claude/settings.local.json
-.claude/pipeline-log.md
-.claude/handoff.md
+.pipeline/
 GITIGNORE
   echo "  CREATED: .gitignore"
 else
@@ -104,8 +143,7 @@ else
 # Claude local (personal, not shared)
 CLAUDE.local.md
 .claude/settings.local.json
-.claude/pipeline-log.md
-.claude/handoff.md
+.pipeline/
 GITIGNORE
     echo "  UPDATED: .gitignore (added Claude entries)"
   else
@@ -113,9 +151,44 @@ GITIGNORE
   fi
 fi
 
+# --- Post-deploy validation ---
+
 echo ""
-echo "Done. Next steps:"
+echo "Validating deployment:"
+
+AGENTS_OK=true
+for agent in orchestrator planner architect builder security tester critic reviewer; do
+  if [ ! -f "$TARGET/.claude/agents/${agent}.md" ]; then
+    echo "  MISSING: .claude/agents/${agent}.md"
+    AGENTS_OK=false
+    WARNINGS=$((WARNINGS + 1))
+  fi
+done
+if [ "$AGENTS_OK" = true ]; then
+  echo "  OK: All 8 agent definitions present"
+fi
+
+if [ -f "$TARGET/.claude/settings.json" ]; then
+  if grep -q "bypassPermissions" "$TARGET/.claude/settings.json"; then
+    echo "  OK: bypassPermissions configured"
+  else
+    echo "  WARNING: bypassPermissions not found in .claude/settings.json"
+    WARNINGS=$((WARNINGS + 1))
+  fi
+fi
+
+if [ -d "$TARGET/.pipeline" ]; then
+  echo "  OK: .pipeline/ directory exists"
+fi
+
+echo ""
+if [ "$WARNINGS" -gt 0 ]; then
+  echo "Done with $WARNINGS warning(s). Fix warnings before running autonomous mode."
+else
+  echo "Done. Ready for autonomous operation."
+fi
+echo ""
+echo "Next steps:"
 echo "  1. Edit CLAUDE.md with your project's tech stack and validation commands"
-echo "  2. Edit .claude/agents/builder.md to list your tech stack"
-echo "  3. Edit .claude/agents/security.md for project-specific security concerns"
-echo "  4. Run: cd $TARGET && claude --agent orchestrator"
+echo "  2. Review .claude/settings.json — adjust deny/allow rules for your project"
+echo "  3. Run: cd $TARGET && claude --agent orchestrator"
